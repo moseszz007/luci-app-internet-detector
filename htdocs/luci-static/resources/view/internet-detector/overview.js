@@ -304,8 +304,16 @@ return view.extend({
 
 	renderHero: function () {
 		var st = this.state;
-		var inet = st.instances.length ? st.instances.every(function (i) { return +i.inet === 1; }) : null;
+		/* Главный статус — по нашей же проверке (ping), потому что демон может
+		 * ходить на заблокированные хосты и врать «нет интернета». */
+		var inet = st.wan ? !!st.wan.ok
+			: (st.instances.length ? st.instances.every(function (i) { return +i.inet === 1; }) : null);
+		var detInet = st.instances.length ? st.instances.every(function (i) { return +i.inet === 1; }) : null;
 		var running = st.status === 'running';
+		var sub = running ? 'Демон internet-detector работает' : 'Демон internet-detector остановлен';
+
+		if (detInet !== null && inet !== null && detInet !== inet)
+			sub += detInet ? ' · его проверка: online' : ' · его проверка: offline (хосты демона недоступны)';
 
 		var kind = inet === true ? 'good' : (inet === false ? 'bad' : 'muted');
 		var label = inet === true ? 'Интернет есть' : (inet === false ? 'Интернета нет' : 'Нет данных');
@@ -315,8 +323,7 @@ return view.extend({
 				icon('net'),
 				E('div', {}, [
 					E('div', { class: 'idet-hero-title' }, [ pill(label, kind) ]),
-					E('div', { class: 'idet-hero-sub' },
-						running ? 'Демон internet-detector работает' : 'Демон internet-detector остановлен')
+					E('div', { class: 'idet-hero-sub' }, sub)
 				])
 			]),
 			E('div', { class: 'idet-hero-stats' }, [
