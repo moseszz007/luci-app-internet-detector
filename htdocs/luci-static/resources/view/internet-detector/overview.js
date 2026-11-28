@@ -54,7 +54,7 @@ function pill(text, kind) {
 
 function icon(kind) {
 	return E('span', { class: 'idet-ico idet-ico-' + kind, 'aria-hidden': 'true',
-		style: '--idet-icon:url("' + ICONS[kind] + '")' });
+		style: '--idet-icon:url("' + ICONS[kind].replace(/"/g, '%22') + '")' });
 }
 
 /* ---------- измерения ---------- */

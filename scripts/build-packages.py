@@ -80,7 +80,8 @@ def collect_files():
 
             rel = path.relative_to(ROOT / base).as_posix()
             target = '/'.join(part for part in (prefix, rel) if part)
-            mode = 0o755 if target.startswith('etc/uci-defaults/') or target.endswith('.sh') else 0o644
+            mode = 0o755 if (target.startswith(('etc/uci-defaults/', 'usr/libexec/rpcd/'))
+                             or target.endswith('.sh')) else 0o644
 
             data = path.read_bytes()
             if target.startswith('etc/uci-defaults/') or target.endswith(('.sh', '.js', '.json')):
