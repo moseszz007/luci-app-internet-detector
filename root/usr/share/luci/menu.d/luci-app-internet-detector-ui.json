@@ -1,0 +1,13 @@
+{
+	"admin/status/internet-detector": {
+		"title": "Интернет",
+		"order": 15,
+		"action": {
+			"type": "view",
+			"path": "internet-detector/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-internet-detector" ]
+		}
+	}
+}

@@ -1,0 +1,41 @@
+{
+	"luci-app-internet-detector": {
+		"description": "Grant access to internet-detector procedures",
+		"read": {
+			"file": {
+				"/sys/class/leds": [ "list" ],
+				"/etc/internet-detector/up-script*": [ "read" ],
+				"/etc/internet-detector/down-script*": [ "read" ],
+				"/etc/internet-detector/public-ip-script*": [ "read" ],
+				"/etc/internet-detector/regular-script*": [ "read" ]
+			},
+			"uci": [ "internet-detector" ],
+			"ubus": {
+				"luci": [ "getInitList", "setInitAction" ],
+				"luci.internet-detector": [ "Init", "Status", "InetStatus", "UIPoll" ]
+			}
+		},
+		"write": {
+			"file": {
+				"/etc/internet-detector/up-script*": [ "write" ],
+				"/etc/internet-detector/down-script*": [ "write" ],
+				"/etc/internet-detector/public-ip-script*": [ "write" ],
+				"/etc/internet-detector/regular-script*": [ "write" ],
+				"/bin/ping": [ "exec" ],
+				"/usr/bin/nslookup": [ "exec" ],
+				"/sbin/uci": [ "exec" ],
+				"/sbin/ip": [ "exec" ],
+				"/bin/ubus": [ "exec" ],
+				"/usr/bin/iwinfo": [ "exec" ],
+				"/sbin/ifup": [ "exec" ],
+				"/sbin/wifi": [ "exec" ],
+				"/etc/init.d/internet-detector": [ "exec" ],
+				"/usr/bin/zerotier-cli": [ "exec" ]
+			},
+			"ubus": {
+				"file": [ "exec" ]
+			},
+			"uci": [ "internet-detector" ]
+		}
+	}
+}
