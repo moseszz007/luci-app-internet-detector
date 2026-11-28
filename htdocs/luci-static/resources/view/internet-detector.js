@@ -810,6 +810,16 @@ return view.extend({
 
 		s.tab('main', _('Main settings'));
 
+		o = s.option(form.ListValue, 'type', 'Тип подключения');
+		o.value('internet', 'Интернет — глобус');
+		o.value('vpn', 'VPN — щит');
+		o.value('dns', 'DNS — молния');
+		o.value('wifi', 'Wi-Fi — волны');
+		o.default = 'internet';
+		o.rmempty = false;
+		o.modalonly = false;
+		o.description = 'Определяет иконку индикатора на дашборде Koka.';
+
 		function makeIntervalOptions(list) {
 			list.value(2,   '2 '  + _('sec'));
 			list.value(5,   '5 '  + _('sec'));
