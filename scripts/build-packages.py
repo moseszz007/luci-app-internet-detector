@@ -84,8 +84,9 @@ def collect_files():
                              or target.endswith('.sh')) else 0o644
 
             data = path.read_bytes()
-            if target.startswith('etc/uci-defaults/') or target.endswith(('.sh', '.js', '.json')):
-                data = data.replace(b'\r\n', b'\n')
+            # Всегда нормализуем переводы строк: CRLF ломает shebang скриптов
+            # (rpcd-плагин) и добавляет \r в JS/JSON.
+            data = data.replace(b'\r\n', b'\n')
 
             files.append((target, data, mode))
 
