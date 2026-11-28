@@ -817,7 +817,7 @@ return view.extend({
 		o.value('wifi', 'Wi-Fi — волны');
 		o.default = 'internet';
 		o.rmempty = false;
-		o.modalonly = false;
+		o.editable = true;
 		o.description = 'Определяет иконку индикатора на дашборде Koka.';
 
 		function makeIntervalOptions(list) {
