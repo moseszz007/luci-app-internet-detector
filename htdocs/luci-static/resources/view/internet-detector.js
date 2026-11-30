@@ -58,6 +58,11 @@ document.head.append(E('style', {'type': 'text/css'},
 	font-weight: bold;
 	box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
 }
+@keyframes koka-flash {
+	0% { box-shadow: 0 0 0 3px var(--primary, #4a90d9); }
+	100% { box-shadow: 0 0 0 0 transparent; }
+}
+.koka-flash { animation: koka-flash 1.6s ease; }
 `));
 
 const btnStyleEnabled  = 'btn cbi-button-save';
@@ -295,6 +300,14 @@ return view.extend({
 		});
 	},
 
+	/* apply без rollback: коммитит конфиг и не оставляет «непринятые изменения» */
+	callApplySafe: rpc.declare({
+		object: 'uci',
+		method: 'apply',
+		params: [ 'rollback', 'timeout' ],
+		expect: {}
+	}),
+
 	callTgChatId: rpc.declare({
 		object: 'luci.internet-detector-mod-telegram',
 		method: 'GetTgChatId',
@@ -381,6 +394,161 @@ return view.extend({
 		return this.getUIPoll().then(status => {
 			this.inetStatus = status;
 			this.setInternetStatus();
+		});
+	},
+
+	/* ?add=<iface> — быстрый сценарий из списка интерфейсов. */
+	maybeQuickAdd(node) {
+		let iface = '';
+		try {
+			iface = (new URLSearchParams(window.location.search).get('add') || '').trim();
+		} catch (e) {};
+		if(!iface) {
+			return;
+		};
+
+		let self = this;
+
+		function insertBeforeSections(el) {
+			let first = null;
+			for(let i = 0; i < node.children.length; i++) {
+				if(node.children[i].classList && node.children[i].classList.contains('cbi-section')) {
+					first = node.children[i];
+					break;
+				};
+			};
+			node.insertBefore(el, first);
+		};
+
+		Promise.all([
+			uci.load('internet-detector').catch(() => {}),
+			uci.load('network').catch(() => {})
+		]).then(() => {
+			let existing = uci.sections('internet-detector', 'instance')
+				.filter(s => (s.iface || '') === iface)[0];
+
+			if(existing) {
+				let note = E('div', { 'class': 'cbi-section' }, [
+					E('h3', {}, 'Интерфейс уже в детекторе'),
+					E('div', { 'class': 'cbi-section-descr' },
+						'%s уже проверяется экземпляром «%s».'.format(iface, existing['.name'])),
+					E('div', { 'class': 'cbi-page-actions' }, [
+						E('button', {
+							'class': 'btn cbi-button cbi-button-action',
+							'click': () => {
+								let row = document.getElementById('cbi-%s-%s'.format(self.appName, existing['.name']));
+								if(row) {
+									row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+									row.classList.add('koka-flash');
+									window.setTimeout(() => row.classList.remove('koka-flash'), 1600);
+								};
+							}
+						}, 'Показать экземпляр'),
+						' ',
+						E('a', { 'class': 'btn', 'href': window.location.pathname }, 'Закрыть')
+					])
+				]);
+				insertBeforeSections(note);
+				return;
+			};
+
+			let base = iface.replace(/[^A-Za-z0-9_]/g, '_').replace(/^_+/, '') || 'instance';
+			let name = base, n = 2;
+			while(uci.get('internet-detector', name) != null) {
+				name = base + '_' + n++;
+			};
+
+			let proto = (uci.get('network', iface, 'proto') || '').toLowerCase();
+			let type = 'internet';
+			if(/wireguard|amnezia|openvpn|zerotier|tailscale|tunnel|vpn/.test(proto))
+				type = 'vpn';
+			else if(/wifi|wlan/.test(iface))
+				type = 'wifi';
+
+			let nameInput = E('input', { 'class': 'cbi-input-text', 'value': name });
+			let typeSelect = E('select', { 'class': 'cbi-input-select' }, [
+				E('option', { 'value': 'internet', 'selected': (type == 'internet') ? '' : null }, 'Интернет — глобус'),
+				E('option', { 'value': 'vpn', 'selected': (type == 'vpn') ? '' : null }, 'VPN — щит'),
+				E('option', { 'value': 'dns', 'selected': (type == 'dns') ? '' : null }, 'DNS — молния'),
+				E('option', { 'value': 'wifi', 'selected': (type == 'wifi') ? '' : null }, 'Wi-Fi — волны')
+			]);
+			let hostsInput = E('input', { 'class': 'cbi-input-text', 'value': 'ya.ru' });
+
+			let addBtn = E('button', { 'class': 'btn cbi-button cbi-button-action' }, 'Добавить в детектор');
+			let card = E('div', { 'class': 'cbi-section' }, [
+				E('h3', {}, 'Добавить %s в Интернет-детектор'.format(iface)),
+				E('div', { 'class': 'cbi-section-descr' },
+					'Создам экземпляр с проверкой ping по указанным узлам и включу детектор. ' +
+					'Статус появится на дашборде.'),
+				E('div', { 'class': 'cbi-value' }, [
+					E('label', { 'class': 'cbi-value-title' }, 'Имя'),
+					E('div', { 'class': 'cbi-value-field' }, [ nameInput,
+						E('div', { 'class': 'cbi-value-description' }, 'Латиница, цифры и подчёркивание.') ])
+				]),
+				E('div', { 'class': 'cbi-value' }, [
+					E('label', { 'class': 'cbi-value-title' }, 'Тип подключения'),
+					E('div', { 'class': 'cbi-value-field' }, [ typeSelect,
+						E('div', { 'class': 'cbi-value-description' }, 'Иконка на дашборде Koka.') ])
+				]),
+				E('div', { 'class': 'cbi-value' }, [
+					E('label', { 'class': 'cbi-value-title' }, 'Узлы проверки'),
+					E('div', { 'class': 'cbi-value-field' }, [ hostsInput,
+						E('div', { 'class': 'cbi-value-description' }, 'Через запятую или пробел.') ])
+				]),
+				E('div', { 'class': 'cbi-page-actions' }, [ addBtn, ' ',
+					E('a', { 'class': 'btn', 'href': window.location.pathname }, 'Отмена') ])
+			]);
+
+			addBtn.addEventListener('click', () => {
+				let nm = nameInput.value.trim();
+				let hosts = hostsInput.value.split(/[,\s]+/).filter(Boolean);
+
+				if(!/^[A-Za-z0-9_]+$/.test(nm)) {
+					ui.addNotification(null, E('p', 'Имя: только латиница, цифры и подчёркивание.'), 'warning');
+					return;
+				};
+				if(uci.get('internet-detector', nm) != null) {
+					ui.addNotification(null, E('p', 'Экземпляр с таким именем уже есть.'), 'warning');
+					return;
+				};
+				if(!hosts.length) {
+					ui.addNotification(null, E('p', 'Укажите хотя бы один узел для проверки.'), 'warning');
+					return;
+				};
+
+				addBtn.disabled = true;
+				addBtn.textContent = 'Добавляю…';
+
+				let sid = uci.add('internet-detector', 'instance', nm);
+				uci.set('internet-detector', sid, 'iface', iface);
+				uci.set('internet-detector', sid, 'type', typeSelect.value);
+				uci.set('internet-detector', sid, 'description', iface);
+				uci.set('internet-detector', sid, 'hosts', hosts);
+				uci.set('internet-detector', sid, 'check_type', '1');
+				uci.set('internet-detector', sid, 'interval_up', '30');
+				uci.set('internet-detector', sid, 'interval_down', '5');
+				uci.set('internet-detector', sid, 'connection_attempts', '2');
+				uci.set('internet-detector', sid, 'connection_timeout', '2');
+				uci.set('internet-detector', sid, 'enabled', '1');
+				if(!uci.get('internet-detector', 'config', 'mode'))
+					uci.set('internet-detector', 'config', 'mode', '1');
+
+				uci.save().then(() => self.callApplySafe(false, 10)).then(() => {
+					return self.handleServiceAction('restart').catch(() => null);
+				}).then(() => {
+					ui.addNotification(null, E('p', 'Экземпляр «%s» добавлен.'.format(nm)), 'info');
+					window.location.href = window.location.pathname;
+				}).catch(e => {
+					addBtn.disabled = false;
+					addBtn.textContent = 'Добавить в детектор';
+					ui.addNotification(null,
+						E('p', 'Не удалось сохранить: %s'.format(e.message || e)), 'warning');
+				});
+			});
+
+			insertBeforeSections(card);
+		}).catch(e => {
+			ui.addNotification(null, E('p', 'Быстрое добавление не удалось: %s'.format(e.message || e)), 'warning');
 		});
 	},
 
@@ -733,9 +901,8 @@ return view.extend({
 		this.currentAppMode = uci.get(this.appName, 'config', 'mode');
 
 		let s, o, ss;
-		let m = new form.Map(this.appName,
-			_('Internet Detector'),
-			_('Checking Internet availability.'));
+		let m = new form.Map(this.appName, null,
+			'Проверка доступности интернета, задержки и автоматического восстановления соединения.');
 
 
 		/* Status widget */
@@ -773,11 +940,7 @@ return view.extend({
 		mode.value('0', _('Disabled'));
 		mode.value('1', _('Service'));
 		mode.value('2', _('Web UI only (UI detector)'));
-		mode.description = '%s<br />%s<br />%s'.format(
-			_('Disabled: detector is completely off.'),
-			_('Service: detector always runs as a system service.'),
-			_('Web UI only: detector works only when the Web UI is open (UI detector).')
-		);
+		mode.description = 'Служба — детектор работает постоянно. Web UI — только при открытом LuCI.';
 		mode.default = '0';
 
 
@@ -788,7 +951,7 @@ return view.extend({
 			// logging_level
 			o = s.option(form.ListValue, 'logging_level',
 				_('Logging'),
-				_('Log event level.')
+				'Уровень событий в журнале.'
 			);
 			o.value(-1, _('Disabled'));
 			o.value(3, _('Error'));
@@ -798,6 +961,14 @@ return view.extend({
 			o.value(7, _('Debug'));
 			o.rmempty = false;
 			o.default = '6';
+		};
+
+		if(uci.sections(this.appName, 'instance').length == 0) {
+			o = s.option(form.DummyValue, '_koka_empty');
+			o.rawhtml = true;
+			o.default = '<div class="cbi-section-descr">Пока нет ни одного экземпляра. ' +
+				'Добавьте его кнопкой «Добавить экземпляр» ниже или кнопкой-радаром ' +
+				'в разделе «Сеть → Интерфейсы» — имя и устройство подставятся сами.</div>';
 		};
 
 		s = m.section(form.GridSection, 'instance');
@@ -2062,7 +2233,10 @@ return view.extend({
 		};
 
 		let mapPromise = m.render();
-		mapPromise.then(node => node.classList.add('fade-in'));
+		mapPromise.then(node => {
+			node.classList.add('fade-in');
+			this.maybeQuickAdd(node);
+		});
 		return mapPromise;
 	},
 });
